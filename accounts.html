@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TestBooks Accounts</title>
+<style>
+:root{--navy:#08235c;--blue:#1e40af;--green:#047857;--gold:#f59e0b;--bg:#f3f6fb;--line:#dbe3ef;--ink:#0f172a;--mut:#64748b}
+*{box-sizing:border-box;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+body{background:var(--bg);color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+header{background:var(--navy);color:#fff;padding:12px 16px;display:flex;gap:10px;align-items:center}
+header span{font-size:12px;opacity:.8;flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis}
+button{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:14px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold)}
+.g{background:var(--green)}.o{background:#fff;color:var(--blue);border:1px solid var(--blue)}.r{background:#b91c1c}
+nav{display:flex;overflow-x:auto;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav button{background:none;color:var(--mut);border-radius:0;white-space:nowrap;padding:13px 14px}
+nav button.on{color:var(--blue);box-shadow:inset 0 -3px 0 var(--green)}
+main{padding:14px;max-width:1000px;margin:auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.k{border-left:4px solid var(--green)}.k small{color:var(--mut)}.k b{display:block;font-size:20px;color:var(--navy);margin-top:2px}
+input,select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;margin:3px 0 8px;font-size:15px;background:#fff}
+input[type=checkbox]{width:auto;margin-right:6px}
+label{font-size:12px;color:var(--mut);font-weight:700}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.tw{overflow-x:auto;margin-bottom:8px}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{background:#eef3fb}td.n{text-align:right}
+h2{font-size:17px;margin:4px 0 10px;color:var(--navy)}h3{font-size:14px;margin:12px 0 6px;color:var(--green)}
+.warn{background:#fef3c7;border-left:4px solid var(--gold);padding:10px;border-radius:6px;font-size:13px;margin-bottom:10px;line-height:1.4}
+#login{max-width:380px;margin:12vh auto;padding:0 16px}
+@media print{header,nav,.np{display:none!important}main{padding:0}}
+</style></head><body>
+
+<div id="login"><div class="card">
+<h2>TestBooks Accounts</h2>
+<p style="color:var(--mut);margin-bottom:12px">Sign in with the email and access code TestBooks Solutions gave you.</p>
+<label>Email</label><input id="em" type="email" autocomplete="username">
+<label>Access code</label><input id="cd" type="password" autocomplete="current-password" onkeydown="if(event.key=='Enter')login()">
+<button class="g" onclick="login()">Sign in</button>
+<p id="lm" style="color:#b91c1c;margin-top:8px;font-size:13px"></p>
+</div></div>
+
+<div id="app" hidden>
+<header><b>TestBooks Accounts</b><span id="who"></span><button class="o" onclick="out()">Log out</button></header>
+<nav id="nav"></nav><main id="main"></main></div>
+
+<script>
+/* ===== 1. CUSTOMER ACCESS =====
+   Add one line per customer:  "email": "access-code"
+   NOTE: this check runs in the browser, so it is a demo gate only.
+   For real security move login + data to a backend (e.g. Supabase / Firebase Auth). */
+const CUSTOMERS={"demo@client.com":"TB-1234"};
+
+/* ===== 2. CONSTANTS ===== */
+const ST={"01":"Jammu & Kashmir","02":"Himachal Pradesh","03":"Punjab","04":"Chandigarh","05":"Uttarakhand","06":"Haryana","07":"Delhi","08":"Rajasthan","09":"Uttar Pradesh","10":"Bihar","11":"Sikkim","12":"Arunachal Pradesh","13":"Nagaland","14":"Manipur","15":"Mizoram","16":"Tripura","17":"Meghalaya","18":"Assam","19":"West Bengal","20":"Jharkhand","21":"Odisha","22":"Chhattisgarh","23":"Madhya Pradesh","24":"Gujarat","26":"Dadra & Nagar Haveli and Daman & Diu","27":"Maharashtra","29":"Karnataka","30":"Goa","31":"Lakshadweep","32":"Kerala","33":"Tamil Nadu","34":"Puducherry","35":"Andaman & Nicobar","36":"Telangana","37":"Andhra Pradesh","38":"Ladakh"};
+const CS=['Sales – Goods','Sales – Services','Other Income'];               // income heads
+const CP=['Purchases','Rent','Salaries','Professional Fees','Software & Subscriptions','Travel','Office Expenses','Utilities','Other Expenses']; // expense heads
+const TABS=['Dashboard','New Entry','Records','Ledger','Reports','GST','TDS/TCS','Settings'];
+const $=id=>document.getElementById(id);
+const fmt=n=>(+n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let U=null,D=null,T='Dashboard',H={},items=[],V=null,LA='All',R={};
+const F={from:'',to:''};
+
+/* ===== 3. STORAGE (per customer, in this browser) ===== */
+const load=()=>{try{D=JSON.parse(localStorage.getItem('tbacc_'+U))}catch(e){}D=D||{co:{name:'',gstin:'',state:'29'},rec:[],n:1}};
+const save=()=>{try{localStorage.setItem('tbacc_'+U,JSON.stringify(D))}catch(e){}};
+function login(){const e=$('em').value.trim().toLowerCase(),c=$('cd').value.trim();
+  if(CUSTOMERS[e]&&CUSTOMERS[e]===c){U=e;try{sessionStorage.setItem('tbu',e)}catch(x){}start()}else $('lm').textContent='Email or access code is incorrect.'}
+function out(){try{sessionStorage.removeItem('tbu')}catch(e){}location.reload()}
+function start(){load();newDraft();$('login').hidden=true;$('app').hidden=false;$('who').textContent=U;render()}
+
+/* ===== 4. TAX ENGINE ===== */
+// Same state as seller => CGST+SGST (intra-state). Different state => IGST (inter-state).
+function calc(x){const intra=x.ps===D.co.state;let tx=0,g=0;
+  x.items.forEach(i=>{const t=i.q*i.r;tx+=t;g+=t*i.g/100});
+  const tcs=x.t=='S'?(tx+g)*(x.tcs||0)/100:0;
+  return{tx,g,cg:intra?g/2:0,sg:intra?g/2:0,ig:intra?0:g,tcs,tot:tx+g+tcs,intra}}
+// Auto-posting: every entry becomes double-entry journal lines (this feeds ledger, P&L, balance sheet, GST, TDS/TCS).
+function post(x){const c=calc(x),L=[],d=(a,v)=>v&&L.push([a,v,0]),k=(a,v)=>v&&L.push([a,0,v]);
+  if(x.t=='S'){d(x.paid?'Bank/Cash':'Debtors',c.tot);k(x.cat,c.tx);k('Output CGST',c.cg);k('Output SGST',c.sg);k('Output IGST',c.ig);k('TCS Payable',c.tcs)}
+  else{const tds=c.tx*(x.tds||0)/100;d(x.cat,c.tx);d('Input CGST',c.cg);d('Input SGST',c.sg);d('Input IGST',c.ig);k(x.paid?'Bank/Cash':'Creditors',c.tot-tds);k('TDS Payable',tds)}
+  return L.map(l=>({date:x.date,no:x.no,acc:l[0],dr:l[1],cr:l[2],party:x.party}))}
+const recs=()=>D.rec.filter(x=>(!F.from||x.date>=F.from)&&(!F.to||x.date<=F.to));
+const jr=()=>recs().flatMap(post);
+function bal(){const m={};jr().forEach(l=>{m[l.acc]=m[l.acc]||[0,0];m[l.acc][0]+=l.dr;m[l.acc][1]+=l.cr});return m}
+const net=(m,a)=>m[a]?m[a][0]-m[a][1]:0;
+function pl(){const m=bal(),inc=[],exp=[];let ti=0,te=0;
+  Object.keys(m).forEach(a=>{if(CS.includes(a)){const v=-net(m,a);inc.push([a,v]);ti+=v}else if(CP.includes(a)){const v=net(m,a);exp.push([a,v]);te+=v}});
+  return{inc,exp,ti,te,np:ti-te}}
+function bs(){const m=bal(),p=pl();
+  const A=['Bank/Cash','Debtors','Input CGST','Input SGST','Input IGST'].map(a=>[a,net(m,a)]);
+  const L=['Creditors','Output CGST','Output SGST','Output IGST','TCS Payable','TDS Payable'].map(a=>[a,-net(m,a)]);L.push(['Net profit for period',p.np]);
+  return{A,L,ta:A.reduce((s,r)=>s+r[1],0),tl:L.reduce((s,r)=>s+r[1],0)}}
+
+/* ===== 5. HELPERS ===== */
+const tbl=rows=>`<div class="tw"><table><tr>${rows[0].map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${rows.slice(1).map(r=>`<tr>${r.map(c=>typeof c=='number'?`<td class="n">${fmt(c)}</td>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+function show(key,title,rows){R[key]=rows;return`<div class="card"><h2>${title}</h2>${rows.length>1?tbl(rows):'<p style="color:var(--mut)">No entries in this period yet.</p>'}<button class="g" onclick="dl('${key}',R['${key}'])">Download CSV</button></div>`}
+function dl(name,rows){const s=rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+s],{type:'text/csv'}));a.download=name+'_'+new Date().toISOString().slice(0,10)+'.csv';a.click()}
+
+/* ===== 6. SCREENS ===== */
+function render(){$('nav').innerHTML=TABS.map(t=>`<button class="${t==T?'on':''}" onclick="T='${t}';render()">${t}</button>`).join('');
+  $('main').innerHTML=({Dashboard:dash,'New Entry':entry,Records:records,Ledger:ledger,Reports:reports,GST:gstTab,'TDS/TCS':tdsTab,Settings:settings})[T]();
+  if(T=='New Entry')tot()}
+
+function dash(){const m=bal(),p=pl(),b=bs();
+  const k=(l,v)=>`<div class="card k"><small>${l}</small><b>₹${fmt(v)}</b></div>`;
+  return`<h2>${esc(D.co.name||'Your business')} – overview</h2>${D.co.name?'':'<div class="warn">Add your company name, GSTIN and state in Settings first. The state decides CGST/SGST vs IGST.</div>'}
+  <div class="grid">${k('Income',p.ti)}${k('Expenses',p.te)}${k('Net profit',p.np)}${k('To receive (Debtors)',net(m,'Debtors'))}${k('To pay (Creditors)',-net(m,'Creditors'))}${k('GST payable (net)',-(['Output CGST','Output SGST','Output IGST','Input CGST','Input SGST','Input IGST'].reduce((s,a)=>s+net(m,a),0)))}${k('TDS payable',-net(m,'TDS Payable'))}${k('TCS payable',-net(m,'TCS Payable'))}</div>
+  <div class="card"><button class="g" onclick="T='New Entry';render()">+ New invoice or bill</button></div>`}
+
+function newDraft(){H={t:'S',date:new Date().toISOString().slice(0,10),party:'',gstin:'',ps:D.co.state,cat:CS[1],tcs:0,sec:'',tds:0,paid:false};items=[{d:'',h:'',q:1,r:0,g:18}]}
+function entry(){const cats=H.t=='S'?CS:CP;
+  return`<div class="card"><h2>New entry</h2>
+  <div class="row"><div><label>Type</label><select onchange="H.t=this.value;H.cat=(H.t=='S'?CS:CP)[H.t=='S'?1:0];render()"><option value="S" ${H.t=='S'?'selected':''}>Sales invoice (income)</option><option value="P" ${H.t=='P'?'selected':''}>Purchase / expense bill</option></select></div>
+  <div><label>Date</label><input type="date" value="${H.date}" oninput="H.date=this.value"></div>
+  <div><label>Category</label><select onchange="H.cat=this.value">${cats.map(c=>`<option ${c==H.cat?'selected':''}>${c}</option>`).join('')}</select></div></div>
+  <div class="row"><div><label>${H.t=='S'?'Customer':'Supplier'} name</label><input value="${esc(H.party)}" oninput="H.party=this.value"></div>
+  <div><label>GSTIN</label><input value="${esc(H.gstin)}" maxlength="15" oninput="H.gstin=this.value.toUpperCase()"></div>
+  <div><label>Place of supply</label><select onchange="H.ps=this.value;tot()">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${k==H.ps?'selected':''}>${k} – ${v}</option>`).join('')}</select></div></div>
+  <h3>Items</h3>${items.map((it,i)=>`<div class="row"><div><label>Description</label><input value="${esc(it.d)}" oninput="items[${i}].d=this.value"></div><div><label>HSN / SAC</label><input value="${esc(it.h)}" oninput="items[${i}].h=this.value"></div><div><label>Qty</label><input type="number" value="${it.q}" oninput="items[${i}].q=+this.value;tot()"></div><div><label>Rate ₹</label><input type="number" value="${it.r}" oninput="items[${i}].r=+this.value;tot()"></div><div><label>GST %</label><input type="number" list="gl" value="${it.g}" oninput="items[${i}].g=+this.value;tot()"></div><div><label>&nbsp;</label><button class="r" onclick="items.length>1?(items.splice(${i},1),render()):0">Remove</button></div></div>`).join('')}
+  <datalist id="gl"><option>0<option>5<option>18<option>40</datalist>
+  <button class="o" onclick="items.push({d:'',h:'',q:1,r:0,g:18});render()">+ Add item</button>
+  ${H.t=='S'?`<div class="row" style="margin-top:10px"><div><label>TCS % (only if applicable)</label><input type="number" value="${H.tcs}" oninput="H.tcs=+this.value;tot()"></div></div>`
+  :`<div class="row" style="margin-top:10px"><div><label>TDS section (if deducted)</label><input list="sl" value="${esc(H.sec)}" oninput="H.sec=this.value"></div><div><label>TDS %</label><input type="number" value="${H.tds}" oninput="H.tds=+this.value;tot()"></div></div><datalist id="sl"><option>194C<option>194J<option>194H<option>194I<option>194Q</datalist>`}
+  <label><input type="checkbox" ${H.paid?'checked':''} onchange="H.paid=this.checked">${H.t=='S'?'Payment already received':'Already paid'}</label>
+  <div id="tot" class="card" style="margin-top:10px"></div>
+  <button class="g" onclick="addRec()">Save entry</button></div>`}
+function tot(){const e=$('tot');if(!e)return;const c=calc({...H,items}),tds=H.t=='P'?c.tx*H.tds/100:0;
+  e.innerHTML=`Taxable ₹${fmt(c.tx)} · ${c.intra?`CGST ₹${fmt(c.cg)} · SGST ₹${fmt(c.sg)}`:`IGST ₹${fmt(c.ig)}`}${c.tcs?` · TCS ₹${fmt(c.tcs)}`:''}${tds?` · TDS ₹${fmt(tds)}`:''}<br><b>Total ₹${fmt(c.tot)}</b>`}
+function addRec(){if(!H.party||!items.some(i=>i.r>0))return alert('Enter a party name and at least one item with a rate.');
+  D.rec.push({...H,items:JSON.parse(JSON.stringify(items)),no:(H.t=='S'?'INV-':'BILL-')+String(D.n++).padStart(4,'0')});save();newDraft();T='Records';render()}
+
+function records(){const r=recs().slice().reverse();
+  return(V?doc(D.rec.find(x=>x.no==V)):'')+`<div class="card"><h2>Records</h2>${r.length?`<div class="tw"><table><tr><th>No<th>Date<th>Party<th>Total ₹<th></tr>${r.map(x=>`<tr><td>${x.no}<td>${x.date}<td>${esc(x.party)}<td class="n">${fmt(calc(x).tot)}<td><button class="o" onclick="V='${x.no}';render()">View</button> <button class="r" onclick="del('${x.no}')">Delete</button></tr>`).join('')}</table></div>`:'<p style="color:var(--mut)">No entries yet. Add your first invoice under New Entry.</p>'}</div>`}
+function del(n){if(confirm('Delete '+n+'?')){D.rec=D.rec.filter(x=>x.no!=n);V=null;save();render()}}
+function doc(x){if(!x)return'';const c=calc(x);
+  return`<div class="card"><h2>${x.t=='S'?'Tax invoice':'Purchase bill'} ${x.no}</h2><p><b>${esc(D.co.name||'Your company')}</b><br>GSTIN ${esc(D.co.gstin)} · ${ST[D.co.state]}</p>
+  <p style="margin:8px 0">Date ${x.date}<br>${x.t=='S'?'Bill to':'Supplier'}: <b>${esc(x.party)}</b> ${esc(x.gstin)}<br>Place of supply: ${x.ps} – ${ST[x.ps]}</p>
+  ${tbl([['#','Description','HSN/SAC','Qty','Rate','GST %','Taxable','Tax'],...x.items.map((i,n)=>[n+1,i.d,i.h,i.q,i.r,i.g,i.q*i.r,i.q*i.r*i.g/100])])}
+  <p>${c.intra?`CGST ₹${fmt(c.cg)} · SGST ₹${fmt(c.sg)}`:`IGST ₹${fmt(c.ig)}`}${c.tcs?` · TCS ₹${fmt(c.tcs)}`:''}</p><h2>Total ₹${fmt(c.tot)}</h2>
+  <div class="np"><button onclick="print()">Print / save as PDF</button> <button class="o" onclick="V=null;render()">Close</button></div></div>`}
+
+function ledger(){const J=jr(),accs=[...new Set(J.map(l=>l.acc))],m=bal();let b=0;
+  const rows=J.filter(l=>LA=='All'||l.acc==LA).map(l=>{b+=l.dr-l.cr;return[l.date,l.no,l.acc,l.party,l.dr,l.cr,LA=='All'?'':b]});
+  const tb=Object.entries(m).map(([a,v])=>[a,Math.max(v[0]-v[1],0),Math.max(v[1]-v[0],0)]);
+  tb.push(['Total',tb.reduce((s,r)=>s+r[1],0),tb.reduce((s,r)=>s+r[2],0)]);
+  return`<div class="card"><label>Account</label><select onchange="LA=this.value;render()"><option>All</option>${accs.map(a=>`<option ${a==LA?'selected':''}>${a}</option>`).join('')}</select></div>`
+  +show('ledger_'+LA.replace(/\W/g,''),'Ledger',[['Date','Voucher','Account','Party','Debit','Credit','Balance'],...rows])+show('trial_balance','Trial balance',[['Account','Debit','Credit'],...tb.slice(0,-1)].concat(tb.length>1?[tb[tb.length-1]]:[]))}
+
+function reports(){const p=pl(),b=bs();
+  const pr=[['Particulars','Amount ₹'],...p.inc.map(r=>[r[0],r[1]]),['Total income',p.ti],...p.exp.map(r=>[r[0],r[1]]),['Total expenses',p.te],['NET PROFIT / (LOSS)',p.np]];
+  const br=[['Particulars','Amount ₹'],['ASSETS',''],...b.A,['Total assets',b.ta],['LIABILITIES & EQUITY',''],...b.L,['Total liabilities & equity',b.tl]];
+  return show('profit_and_loss','Profit & Loss',pr)+show('balance_sheet','Balance sheet',br)}
+
+function gstTab(){const S=recs().filter(x=>x.t=='S').map(x=>({x,c:calc(x)})),P=recs().filter(x=>x.t=='P').map(x=>({x,c:calc(x)}));
+  const sm=(a,f)=>a.reduce((s,r)=>s+r.c[f],0);
+  const o=['tx','ig','cg','sg'].map(f=>sm(S,f)),i=['tx','ig','cg','sg'].map(f=>sm(P,f));
+  const b3=[['Section','Taxable ₹','IGST ₹','CGST ₹','SGST ₹'],['3.1 Outward taxable supplies',...o],['4 Input tax credit (ITC)',...i],['Net tax payable','',o[1]-i[1],o[2]-i[2],o[3]-i[3]]];
+  const g1=[['Invoice','Date','Customer','GSTIN','Place of supply','Taxable ₹','CGST ₹','SGST ₹','IGST ₹','Total ₹'],...S.map(({x,c})=>[x.no,x.date,x.party,x.gstin,x.ps,c.tx,c.cg,c.sg,c.ig,c.tot])];
+  const h={};S.forEach(({x})=>x.items.forEach(i=>{const k=(i.h||'—')+'|'+i.g;h[k]=h[k]||[i.h||'—',i.g,0,0,0];h[k][2]+=i.q;h[k][3]+=i.q*i.r;h[k][4]+=i.q*i.r*i.g/100}));
+  const hs=[['HSN/SAC','GST %','Qty','Taxable ₹','Tax ₹'],...Object.values(h)];
+  return`<div class="warn">Summaries for preparing returns. Filing on the GST portal is done by you or your accountant. CSVs can be used for upload or data entry.</div>`
+  +show('gstr3b_summary','GSTR-3B summary',b3)+show('gstr1_sales_register','GSTR-1 sales register',g1)+show('hsn_summary','HSN summary',hs)}
+
+function tdsTab(){const P=recs().filter(x=>x.t=='P'&&x.tds>0),S=recs().filter(x=>x.t=='S'&&x.tcs>0);
+  const td=[['Date','Bill','Party','GSTIN','Section','Taxable ₹','Rate %','TDS ₹'],...P.map(x=>{const c=calc(x);return[x.date,x.no,x.party,x.gstin,x.sec,c.tx,x.tds,c.tx*x.tds/100]})];
+  const sec={};P.forEach(x=>{const c=calc(x);sec[x.sec||'—']=(sec[x.sec||'—']||0)+c.tx*x.tds/100});
+  const ts=[['Section','TDS deducted ₹'],...Object.entries(sec)];
+  const tc=[['Date','Invoice','Buyer','GSTIN','Base ₹','Rate %','TCS ₹'],...S.map(x=>{const c=calc(x);return[x.date,x.no,x.party,x.gstin,c.tx+c.g,x.tcs,c.tcs]})];
+  return`<div class="warn">Check section codes and rates against the current Income-tax rules before filing. They are free-text here so you can update them.</div>`
+  +show('tds_register','TDS register',td)+show('tds_section_totals','TDS by section',ts)+show('tcs_register','TCS register',tc)}
+
+function settings(){return`<div class="card"><h2>Company details</h2>
+  <label>Company name</label><input value="${esc(D.co.name)}" oninput="D.co.name=this.value;save()">
+  <label>GSTIN</label><input value="${esc(D.co.gstin)}" maxlength="15" oninput="D.co.gstin=this.value.toUpperCase();save()">
+  <label>Your state (decides CGST/SGST vs IGST)</label><select onchange="D.co.state=this.value;save()">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${k==D.co.state?'selected':''}>${k} – ${v}</option>`).join('')}</select></div>
+  <div class="card"><h2>Report period</h2><div class="row"><div><label>From</label><input type="date" value="${F.from}" onchange="F.from=this.value"></div><div><label>To</label><input type="date" value="${F.to}" onchange="F.to=this.value"></div></div><p style="font-size:13px;color:var(--mut)">Applies to the ledger, reports, GST and TDS/TCS tabs. Leave blank for all dates.</p></div>
+  <div class="card"><h2>Backup</h2><p style="font-size:13px;color:var(--mut);margin-bottom:8px">Data is stored in this browser only. Download a backup regularly.</p>
+  <button class="o" onclick="const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));a.download='backup.json';a.click()">Download backup (JSON)</button></div>`}
+
+try{const s=sessionStorage.getItem('tbu');if(s&&CUSTOMERS[s]){U=s;start()}}catch(e){}
+</script></body></html>
