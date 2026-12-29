@@ -178,7 +178,7 @@ function show(key,title,rows){R[key]=rows;RT[key]=title;return`<div class="card"
 function xls(key){if(!window.XLSX)return dl(key,R[key]);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(R[key]),String(RT[key]||key).replace(/[:\\\/?*\[\]]/g,' ').slice(0,31));XLSX.writeFile(wb,key+'_'+today()+'.xlsx')}
 function pdf(key){const rows=R[key],t=RT[key]||key,pr=s=>String(s).replace(/₹/g,'Rs.');
   if(window.jspdf&&window.jspdf.jsPDF){const d=new window.jspdf.jsPDF({orientation:rows[0].length>6?'landscape':'portrait',unit:'pt',format:'a4'});
-    d.setFontSize(13);d.text(pr((D.co.name||'')+' - '+t),30,32);d.setFontSize(9);d.text(F.from?'Period: '+F.from+' to '+F.to:'All dates',30,46);
+    d.setFontSize(13);d.text(pr((D.co.name||'')+' - '+t),30,32);d.setFontSize(9);d.text('Period: '+periodText(),30,46);
     d.autoTable({head:[rows[0].map(pr)],body:rows.slice(1).map(r=>r.map(c=>typeof c=='number'?fmt(c):pr(c))),startY:56,styles:{fontSize:8},headStyles:{fillColor:[8,35,92]}});
     d.save(key+'_'+today()+'.pdf');return}
   $('pvz').innerHTML='<h2>'+esc(t)+'</h2>'+tbl(rows);document.body.classList.add('pp');print();document.body.classList.remove('pp')}   // fallback: browser print > Save as PDF
@@ -228,7 +228,16 @@ function entry(){const cats=H.t=='S'?incL():[...CP,...cus('Expense')];
   <div id="tot" class="card"></div><button class="g" onclick="addRec()">Save entry</button>${H.t=='S'&&!EDITING?' <button class="o" onclick="addRec(true)">Save & share on WhatsApp</button>':''}</div>`}
 function tot(){const e=$('tot');if(!e)return;const c=calc({...H,items}),tds=H.t=='P'?c.tx*H.tds/100:0;
   e.innerHTML=`Taxable ₹${fmt(c.tx)} · ${c.intra?`CGST ₹${fmt(c.cg)} · SGST ₹${fmt(c.sg)}`:`IGST ₹${fmt(c.ig)}`}${c.tcs?` · TCS ₹${fmt(c.tcs)}`:''}${tds?` · TDS ₹${fmt(tds)}`:''}<br><b>Total ₹${fmt(c.tot)}</b>`}
-const nextNo=(t,b)=>{const br=b&&D.br.find(y=>y.id==b),pf=PFX[t]+(br&&br.pfx?br.pfx+'-':''),used=new Set(D.rec.filter(x=>x.no.startsWith(pf)&&/^\d+$/.test(x.no.slice(pf.length))).map(x=>+x.no.slice(pf.length)));let n=1;while(used.has(n))n++;return pf+String(n).padStart(4,'0')};   // lowest free number
+const pfxOf=t=>t=='S'&&D.co.spfx||PFX[t];
+let SPX=null;   // prefix being typed in Settings, applied on Save
+const pfxPreview=v=>'Next main-branch invoice: '+(()=>{const o=D.co.spfx;D.co.spfx=v.trim();const n=nextNo('S','');D.co.spfx=o;return n})();
+function savePfx(){const v=(SPX??D.co.spfx??'').trim(),p=v||PFX.S,extra=Math.max(0,...D.br.map(b=>b.pfx?b.pfx.length+1:0));
+  if(!/^[A-Za-z0-9\/-]*$/.test(v))return alert('Use only letters, numbers, - and / in the prefix.');
+  if(/^(BILL|VCH|PAY)-/i.test(p))return alert('BILL-, VCH- and PAY- are used for other entries. Choose another prefix.');
+  if(p.length+extra+4>16)return alert('GST allows at most 16 characters in an invoice number. Shorten the prefix to '+(12-extra)+' characters or fewer.');
+  D.co.spfx=v;SPX=null;save();render();toast('Prefix saved')}
+const pfxCard=()=>`<div class="card"><h2>Sales invoice number</h2><label>Invoice prefix (leave blank for INV-)</label><input maxlength="12" placeholder="INV-" value="${esc(SPX??D.co.spfx??'')}" oninput="SPX=this.value;$('pfxp').textContent=pfxPreview(SPX)"><p id="pfxp" style="font-size:13px;color:var(--mut);margin-bottom:8px">${esc(pfxPreview(SPX??D.co.spfx??''))}</p><button class="g" onclick="savePfx()">Save prefix</button></div>`;
+const nextNo=(t,b)=>{const br=b&&D.br.find(y=>y.id==b),pf=pfxOf(t)+(br&&br.pfx?br.pfx+'-':''),used=new Set(D.rec.filter(x=>x.no.startsWith(pf)&&/^\d+$/.test(x.no.slice(pf.length))).map(x=>+x.no.slice(pf.length)));let n=1;while(used.has(n))n++;return pf+String(n).padStart(4,'0')};   // lowest free number
 function addRec(share){if(!H.party||!items.some(i=>i.r>0))return alert('Enter a party name and at least one item with a rate.');
   const rec={...H,items:JSON.parse(JSON.stringify(items))};if(EDITING){const i=D.rec.findIndex(y=>y.no==EDITING);rec.no=EDITING;D.rec[i]=rec}else{rec.no=nextNo(H.t,H.br);D.rec.push(rec)}syncFY(rec.date);save();newDraft();T='Records';render();if(share&&rec.t=='S')waShare(rec.no)}
 
@@ -269,12 +278,11 @@ function doc(x){const c=calc(x),o=D.co,S=x.t=='S',bo=brOf(x),ttl=S?(bo.gstin?'TA
   <p style="text-align:center;color:var(--mut);font-size:11px">This is a computer-generated invoice.</p>
   <div class="np">${S?`<button class="g" onclick="waShare('${x.no}')">Share on WhatsApp</button> `:''}<button class="o" onclick="invDl('${x.no}')">Download PDF</button> <button class="o" onclick="print()">Print</button> <button class="o" onclick="V=null;render()">Close</button></div></div>`}
 
-function ledger(){const J=jr().filter(l=>l.no!='OPEN'||!F.from),accs=[...new Set([...jr(true).map(l=>l.acc),...(LA=='All'?[]:[LA])])],m=bal(true),q=Q.led.trim().toLowerCase();
+function ledger(){const J=jr().filter(l=>l.no!='OPEN'||!F.from),accs=[...new Set([...jr(true).map(l=>l.acc),...(LA=='All'?[]:[LA])])],q=Q.led.trim().toLowerCase();
   const ob=F.from&&LA!='All'?jr(true).filter(l=>l.acc==LA&&l.date<F.from).reduce((s,l)=>s+l.dr-l.cr,0):0;let b=ob;
   const rows=[...(ob?[['','','Opening balance b/f',LA,ob>0?ob:0,ob<0?-ob:0,ob]]:[]),...J.filter(l=>LA=='All'||l.acc==LA).filter(l=>!q||[l.date,l.no,l.acc,l.party,l.dr,l.cr].join(' ').toLowerCase().includes(q)).map(l=>{b+=l.dr-l.cr;return[l.date,l.no,l.acc,l.party,l.dr,l.cr,LA=='All'||q?'':b]})];
-  const tb=Object.entries(m).map(([a,v])=>[a,Math.max(v[0]-v[1],0),Math.max(v[1]-v[0],0)]),T1=tb.reduce((s,r)=>s+r[1],0),T2=tb.reduce((s,r)=>s+r[2],0);
   return findBox()+`<div class="card"><label>Account (choose a bank account to see its bank book)</label><select onchange="LA=this.value;render()"><option>All</option>${accs.map(a=>`<option ${a==LA?'selected':''}>${esc(a)}</option>`).join('')}</select><label>Search voucher no, party, narration, amount or date</label>${sbox('led','Voucher, party, amount or date')}</div>`
-  +show('ledger_'+LA.replace(/\W/g,''),'Ledger',[['Date','Voucher','Account','Party','Debit','Credit','Balance'],...rows])+show('trial_balance','Trial balance (as at period end)',[['Account','Debit','Credit'],...tb,['Total',T1,T2]])}
+  +show('ledger_'+LA.replace(/\W/g,''),'Ledger',[['Date','Voucher','Account','Party','Debit','Credit','Balance'],...rows])+show('trial_balance','Trial balance ('+periodText()+')',tbRows())}
 let AC={name:'',g:'bank',open:0,side:'Dr'};
 function ledgers(){const m=bal(true),rows=[['Ledger','Group','Balance ₹','Dr/Cr'],...allAcc().map(a=>{const b=net(m,a);return[a,grp(a),Math.abs(b),b>=0?'Dr':'Cr']})];
   return findBox()+`<div class="card"><h2>Create a ledger or bank account</h2><div class="warn">Add extra bank accounts, cash boxes, loans, deposits, and income or expense heads. Once created they appear in the dropdowns on invoices, bank entries and journals. Opening balances are offset against Capital.</div>
@@ -285,10 +293,30 @@ function addAcc(){const n=AC.name.trim();if(!n)return alert('Enter a name.');if(
   D.acc.push({name:n,g:AC.g,open:AC.open||0,side:AC.side});AC={name:'',g:AC.g,open:0,side:AC.side};save();render()}
 function delAcc(i){const n=D.acc[i].name;if(D.rec.some(x=>[x.cat,x.pay,x.mode,x.dr,x.cr].includes(n)))return alert('This ledger is used in entries, so it cannot be removed.');D.acc.splice(i,1);save();render()}
 function partyRows(){return[['Party','Type','Balance ₹'],...['Debtors','Creditors'].flatMap(a=>partyList(a).filter(p=>Math.abs(p.bal)>.005).map(p=>[p.name,a=='Debtors'?(p.bal>0?'Receivable':'Advance received'):(p.bal>0?'Payable':'Advance paid'),Math.abs(p.bal)]))]}
-function reports(){const p=pl(),b=bs();
+/* Trial balance for the period: opening, movement, closing */
+function tbRows(){const m={};jr(true).forEach(l=>{const a=m[l.acc]=m[l.acc]||[0,0,0];if(!l.date||(F.from&&l.date<F.from))a[0]+=l.dr-l.cr;else{a[1]+=l.dr;a[2]+=l.cr}});
+  const rows=Object.entries(m).map(([a,[o,d,c]])=>{const e=o+d-c;return[a,Math.max(o,0),Math.max(-o,0),d,c,Math.max(e,0),Math.max(-e,0)]}).filter(r=>r.slice(1).some(v=>Math.abs(v)>.005));
+  const h=['Account','Opening Dr','Opening Cr','Debit','Credit','Closing Dr','Closing Cr'];return rows.length?addTot([h,...rows],1):[h]}
+/* Cash book / bank book: one running balance per account */
+function bookRows(accs){const all=jr(true),rows=[['Date','Voucher','Account','Particulars','Receipt ₹','Payment ₹','Balance ₹']];
+  accs.forEach(a=>{const L=all.filter(l=>l.acc==a).sort(byDN),before=l=>!l.date||(F.from&&l.date<F.from);if(!L.length)return;
+    let bl=L.filter(before).reduce((s,l)=>s+l.dr-l.cr,0),td=0,tc=0;rows.push(['','',a,'Opening balance','','',bl]);
+    L.filter(l=>!before(l)).forEach(l=>{bl+=l.dr-l.cr;td+=l.dr;tc+=l.cr;rows.push([dmy(l.date),l.no,a,l.party||'',l.dr,l.cr,bl])});
+    rows.push(['','',a,'Closing balance',td,tc,bl])});return rows}
+let RP='tb';
+const RPT=[['tb','Trial balance'],['pl','Profit & Loss'],['bs','Balance sheet'],['cash','Cash book'],['bank','Bank book'],['day','Day book'],['party','Receivables & payables'],['all','Show all']];
+function reports(){const p=pl(),b=bs(),w=k=>RP==k||RP=='all',t=n=>n+' ('+periodText()+')',asAt=n=>n+' (as at '+(F.to?dmy(F.to):'latest')+')';
   const pr=[['Particulars','Amount ₹'],...p.inc,['Total income',p.ti],...p.exp,['Total expenses',p.te],['NET PROFIT / (LOSS)',p.np]];
   const br=[['Particulars','Amount ₹'],['ASSETS',''],...b.A,['Total assets',b.ta],['LIABILITIES & EQUITY',''],...b.L,['Total liabilities & equity',b.tl]];
-  return(Math.abs(b.ta-b.tl)>.01?'<div class="warn">Balance sheet does not tally. Check for deleted entries.</div>':'')+show('profit_and_loss','Profit & Loss',pr)+show('balance_sheet','Balance sheet',br)+show('party_balances','Who owes you and whom you owe',partyRows())}
+  return`<div class="card np">${RPT.map(([k,v])=>`<button class="${RP==k?'':'o'}" style="margin:2px" onclick="RP='${k}';render()">${v}</button>`).join('')}</div>`
+  +(Math.abs(b.ta-b.tl)>.01?'<div class="warn">Balance sheet does not tally. Check for deleted entries.</div>':'')
+  +(w('tb')?show('trial_balance',t('Trial balance'),tbRows()):'')
+  +(w('pl')?show('profit_and_loss',t('Profit & Loss'),pr):'')
+  +(w('bs')?show('balance_sheet',asAt('Balance sheet'),br):'')
+  +(w('cash')?show('cash_book',t('Cash book'),bookRows(cashL())):'')
+  +(w('bank')?show('bank_book',t('Bank book'),bookRows(bankL())):'')
+  +(w('day')?show('day_book',t('Day book'),[['Date','Voucher','Account','Party / narration','Debit ₹','Credit ₹'],...jr().filter(l=>l.no!='OPEN').sort(byDN).map(l=>[dmy(l.date),l.no,l.acc,l.party,l.dr,l.cr])]):'')
+  +(w('party')?show('party_balances',asAt('Who owes you and whom you owe'),partyRows()):'')}
 
 function gstTab(){const S=recs().filter(x=>x.t=='S').map(x=>({x,c:calc(x)})),P=recs().filter(x=>x.t=='P').map(x=>({x,c:calc(x)}));
   const sm=(a,f)=>a.reduce((s,r)=>s+r.c[f],0),o=['tx','ig','cg','sg'].map(f=>sm(S,f)),i=['tx','ig','cg','sg'].map(f=>sm(P,f));
@@ -445,7 +473,7 @@ function caChecks(){const o=[],S=recs().filter(x=>x.t=='S'),P=recs().filter(x=>x
   n=P.filter(x=>!x.gstin&&calc(x).g>0).length;if(n)o.push(n+' purchase bill(s) carry GST but have no supplier GSTIN.');
   const nb=[...bankL(),...cashL()].filter(a=>net(m,a)<-.005);if(nb.length)o.push('Negative balance in: '+nb.join(', ')+'.');
   if(Object.values(stkc().m).some(e=>e.q<0))o.push('Some stock items show negative stock.');
-  const nums=new Set(D.rec.filter(x=>x.t=='S'&&/^INV-\d+$/.test(x.no)).map(x=>+x.no.slice(4))),gaps=[];for(let i=1;i<=Math.max(0,...nums);i++)if(!nums.has(i))gaps.push(i);
+  const sp=pfxOf('S'),nums=new Set(D.rec.filter(x=>x.t=='S'&&x.no.startsWith(sp)&&/^\d+$/.test(x.no.slice(sp.length))).map(x=>+x.no.slice(sp.length))),gaps=[];for(let i=1;i<=Math.max(0,...nums);i++)if(!nums.has(i))gaps.push(i);
   if(gaps.length)o.push('Missing invoice numbers: '+gaps.slice(0,10).join(', ')+(gaps.length>10?'…':'')+'. Explain or cancel them.');
   return o}
 function caTab(){const p=pl(),b=bs(),m=bal(true),ch=caChecks(),k=(l,v)=>`<div class="card k"><small>${l}</small><b>₹${fmt(v)}</b></div>`,gst=-['Output CGST','Output SGST','Output IGST','Input CGST','Input SGST','Input IGST'].reduce((s,a)=>s+net(m,a),0);
@@ -453,8 +481,8 @@ function caTab(){const p=pl(),b=bs(),m=bal(true),ch=caChecks(),k=(l,v)=>`<div cl
   <div class="card"><h2>Checks before sending to your CA</h2>${ch.length?'<ul style="padding-left:18px;line-height:1.6">'+ch.map(c=>`<li>${esc(c)}</li>`).join('')+'</ul>':'<p style="color:var(--green)">No issues found.</p>'}</div>
   <div class="card"><h2>CA pack (one Excel file)</h2><p style="font-size:13px;color:var(--mut);margin-bottom:8px;line-height:1.5">Trial balance, profit & loss, balance sheet, monthly summary, sales and purchase registers, GSTR-3B summary, HSN summary, TDS and TCS registers, party balances, day book, ledger list, stock and payroll, for the period selected above.</p><button class="g" onclick="caPack()">Download CA pack (Excel)</button></div>`}
 function caPack(){if(!window.XLSX)return alert('The Excel library did not load. Download each report from its own tab instead.');
-  const sv=[LA,Q.led,Q.reg,Q.acc];LA='All';Q.led=Q.reg=Q.acc='';[reports,monthly,registers,gstTab,tdsTab,ledger,ledgers,stock].forEach(f=>f());if(D.emp.length)payRun();[LA,Q.led,Q.reg,Q.acc]=sv;
-  const S=[['Trial Balance','trial_balance'],['Profit & Loss','profit_and_loss'],['Balance Sheet','balance_sheet'],['Monthly Summary','monthly_summary'],['Sales Register','sales_register'],['Purchase Register','purchase_register'],['GSTR-3B Summary','gstr3b_summary'],['HSN Summary','hsn_summary'],['TDS Register','tds_register'],['TCS Register','tcs_register'],['Party Balances','party_balances'],['Day Book','day_book'],['Ledger List','ledger_list'],['Stock','stock_summary'],['Payroll '+PM,'payroll_register']];
+  const sv=[LA,Q.led,Q.reg,Q.acc],rp=RP;RP='all';LA='All';Q.led=Q.reg=Q.acc='';[reports,monthly,registers,gstTab,tdsTab,ledger,ledgers,stock].forEach(f=>f());if(D.emp.length)payRun();[LA,Q.led,Q.reg,Q.acc]=sv;RP=rp;
+  const S=[['Trial Balance','trial_balance'],['Profit & Loss','profit_and_loss'],['Balance Sheet','balance_sheet'],['Cash Book','cash_book'],['Bank Book','bank_book'],['Monthly Summary','monthly_summary'],['Sales Register','sales_register'],['Purchase Register','purchase_register'],['GSTR-3B Summary','gstr3b_summary'],['HSN Summary','hsn_summary'],['TDS Register','tds_register'],['TCS Register','tcs_register'],['Party Balances','party_balances'],['Day Book','day_book'],['Ledger List','ledger_list'],['Stock','stock_summary'],['Payroll '+PM,'payroll_register']];
   const wb=XLSX.utils.book_new();S.forEach(([n,k])=>{if(R[k]&&R[k].length)XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(R[k]),n)});
   XLSX.writeFile(wb,'CA_pack_'+(D.co.name||'books').replace(/\W+/g,'_')+'_'+(F.from||F.to?periodText().replace(/ /g,'_'):'all')+'.xlsx')}
 
@@ -481,7 +509,11 @@ function empView(){EF=EF||blankE();const f=EF,g=(l,k,t)=>`<div><label>${l}</labe
   return`<div class="card"><h2>${f.id?'Edit employee':'Add employee'}</h2><div class="row">${g('Employee code','code')}${g('Name','name')}${g('Designation','desig')}${g('Date of joining','doj','d')}${g('PAN','pan')}${g('UAN (12 digits)','uan')}${g('ESIC IP number (17 digits)','esic')}${g('Bank account','bank')}${g('IFSC','ifsc')}${g('Basic + DA per month ₹','basic','n')}${g('HRA per month ₹','hra','n')}${g('Other allowance per month ₹','oth','n')}${g('Professional tax per month ₹','pt','n')}</div>
   <label><input type="checkbox" ${f.pf?'checked':''} onchange="EF.pf=this.checked?1:0">EPF applicable</label><label><input type="checkbox" ${f.esi?'checked':''} onchange="EF.esi=this.checked?1:0">ESI applicable (only while monthly wages are within the ESI ceiling)</label>
   <button class="g" onclick="saveEmp()">${f.id?'Update employee':'Save employee'}</button>${f.id?' <button class="o" onclick="EF=null;render()">Cancel</button>':''}</div>
-  <div class="card"><h2>Employees</h2>${D.emp.length?`<div class="tw"><table><tr><th>Code<th>Name<th>Basic<th>HRA<th>Other<th>EPF<th>ESI<th>Status<th></tr>${D.emp.map((e,i)=>`<tr><td>${esc(e.code)}<td>${esc(e.name)}<td class="n">${fmt(e.basic)}<td class="n">${fmt(e.hra)}<td class="n">${fmt(e.oth)}<td>${e.pf?'Yes':'No'}<td>${e.esi?'Yes':'No'}<td>${e.active===0?'Inactive':'Active'}<td><button class="o" onclick="EF={...D.emp[${i}]};render()">Edit</button> <button class="o" onclick="D.emp[${i}].active=D.emp[${i}].active===0?1:0;save();render()">${e.active===0?'Activate':'Deactivate'}</button></tr>`).join('')}</table></div>`:'<p style="color:var(--mut)">No employees yet.</p>'}</div>`}
+  <div class="card"><h2>Employees</h2>${D.emp.length?`<div class="tw"><table><tr><th>Code<th>Name<th>Basic<th>HRA<th>Other<th>EPF<th>ESI<th>Status<th></tr>${D.emp.map((e,i)=>`<tr><td>${esc(e.code)}<td>${esc(e.name)}<td class="n">${fmt(e.basic)}<td class="n">${fmt(e.hra)}<td class="n">${fmt(e.oth)}<td>${e.pf?'Yes':'No'}<td>${e.esi?'Yes':'No'}<td>${e.active===0?'Inactive':'Active'}<td><button class="o" onclick="EF={...D.emp[${i}]};render()">Edit</button> <button class="o" onclick="D.emp[${i}].active=D.emp[${i}].active===0?1:0;save();render()">${e.active===0?'Activate':'Deactivate'}</button> <button class="r" onclick="delEmp(${i})">Delete</button></tr>`).join('')}</table></div>`:'<p style="color:var(--mut)">No employees yet.</p>'}</div>`}
+function delEmp(i){const e=D.emp[i],used=Object.keys(D.pay).filter(m=>D.pay[m].posted&&D.pay[m].rows[e.id]).sort();
+  if(used.length)return alert(e.name+' is part of salary already posted for '+used.map(mmLabel).join(', ')+'. Deleting would change those payslips and registers. Use Deactivate, or Unpost those months first.');
+  if(!confirm('Delete employee '+e.name+'? This cannot be undone.'))return;
+  Object.values(D.pay).forEach(p=>delete p.rows[e.id]);D.emp.splice(i,1);if(EF&&EF.id==e.id)EF=null;save();toast('Employee deleted');render()}
 function saveEmp(){const f=EF;if(!f.name.trim()||!(f.basic>0))return alert('Enter the name and monthly basic.');
   const w=[];if(f.pan&&!/^[A-Z]{5}\d{4}[A-Z]$/i.test(f.pan))w.push('PAN format looks wrong');if(f.uan&&!/^\d{12}$/.test(f.uan))w.push('UAN should be 12 digits');if(f.esic&&!/^\d{17}$/.test(f.esic))w.push('ESIC number should be 17 digits');
   if(w.length&&!confirm(w.join(', ')+'. Save anyway?'))return;
@@ -714,6 +746,7 @@ function settings(){return`<div class="card"><h2>Company details (printed on inv
   <label>State (set automatically from GSTIN)</label><select id="co_state" onchange="D.co.state=this.value;save()">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${k==D.co.state?'selected':''}>${k} – ${v}</option>`).join('')}</select>
   <label>Logo (image)</label><input type="file" accept="image/*" onchange="logo(this.files[0])">${D.co.logo?`<img src="${D.co.logo}" alt="logo" style="max-height:60px">`:''}
   ${fld('Authorised signatory name','sign')}<label>Terms &amp; conditions</label><textarea rows="3" oninput="D.co.terms=this.value;save()">${esc(D.co.terms||'')}</textarea>${saveBtn('Save company details')}</div>
+  ${pfxCard()}
   <div class="card"><h2>Bank details (printed on sales invoices)</h2>${fld('Bank name','bn')}${fld('Account number','ba')}${fld('IFSC','bi',1)}${fld('Branch','bb')}${saveBtn('Save bank details')}</div>${brCard()}
   <div class="card"><h2>Report period</h2><div class="row"><div><label>From</label><input type="date" value="${F.from}" onchange="draft().from=this.value;FD.mode='range'"></div><div><label>To</label><input type="date" value="${F.to}" onchange="draft().to=this.value;FD.mode='range'"></div></div><button class="g" onclick="draft().mode='range';applyPeriod();toast('Period applied')">Apply</button><p style="font-size:13px;color:var(--mut)">Applies to the ledger, reports, GST and TDS/TCS tabs. Leave blank for all dates.</p></div>`}
 
